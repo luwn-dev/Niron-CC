@@ -14,3 +14,5 @@ rc=0
 "$tmp/probe" || rc=$?
 [ "$rc" = 42 ]
 echo 'Puppy Core D compiled the NironCC bootstrap probe (exit 42)'
+"$tmp/core/core-d" -o "$tmp/nironcc" src/nironcc.c
+python3 tests/first.py "$tmp/nironcc"
