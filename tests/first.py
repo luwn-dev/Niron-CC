@@ -24,7 +24,16 @@ with tempfile.TemporaryDirectory() as tmp:
     for bad in [b'', b'intmain(void){return 1;}', b'int main(void){return 4;}x',
                 b'int main(void){return 4;}\0', b'int main(void){return 42;'] + [
                 b'int main(void){return '+x+b';}' for x in
-                [b'', b'01', b'255+1', b'256', b'1+', b'2++3', b'foo', b'-1', b'2*3']]:
+                [b'', b'01', b'255+1', b'256', b'1+', b'2++3', b'foo', b'-1', b'2**3', b'0-1', b'16*16', b'(1', b'1)', b'4/2', b'('*33+b'1'+b')'*33]]:
         compile_source(bad, 2)
     compile_source(b' ' * 4097, 3)
+    for expr, value in [(b"2+5*6",32), (b"(2+5)*6",42), (b"8-3-2",3),
+                        (b"("*32+b"42"+b")"*32,42), (b"12*4-2*3",42)]:
+        app.write_bytes(compile_source(b"int main(void){return "+expr+b";}"))
+        if sp.run([app],timeout=5).returncode != value:
+            raise SystemExit(f'precedence error: {expr}')
+    for opts in [['--target'], ['--target','bad'], ['--target','x86_64-linux','junk']]:
+        p = sp.run([sys.argv[1], *opts],input=b'int main(void){return 1;}',capture_output=True,timeout=5)
+        if p.returncode != 2 or p.stdout:
+            raise SystemExit(f'bad option handling: {opts}')
 print('256 ELF executions, boundary, deterministic output and rejection tests passed')

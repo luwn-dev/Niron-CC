@@ -11,4 +11,10 @@ jobs:
         with:
           persist-credentials: false
       - run: git submodule update --init --checkout -- bootstrap/puppy
-      - run: sh bootstrap/check.sh
+      - run: sudo apt-get update -qq && sudo apt-get install -y qemu-user
+      - run: NIRON_CROSS_TESTS=1 sh bootstrap/check.sh
+      - name: Build and execute through Lite in two empty roots
+        run: |
+          docker run --rm --network=none --cap-drop=ALL --cap-add=SYS_CHROOT \
+            --security-opt=no-new-privileges -v "$PWD:/src:ro" -w /src \
+            python:3.13-slim python3 bootstrap/puppy/tests/lite.py --nironcc src/nironcc.c
