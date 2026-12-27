@@ -1,17 +1,32 @@
 # NironCC
 
-Puppy Core D builds the compiler on Linux x86-64. It accepts a single
-int main(void) returning a constant expression with decimal literals,
-parentheses, addition, subtraction and multiplication. Multiplication has
-higher precedence. Each intermediate result must fit 0–255. At most 32
-parenthesis levels. No leading zeroes except zero itself. No comments,
-declarations or other expressions.
+Puppy Core D builds NironCC on Linux x86-64. The compiler reads a single
+translation unit from stdin. By default stdout receives a fixed-address
+Linux ELF64 executable with one RX load segment and a direct exit syscall.
+Select `--target x86_64-linux` (default), `aarch64-linux` or `riscv64-linux`.
+The last two are cross targets. A single constant-only main still produces
+132 bytes. Other programs call main and use ordinary function calls.
 
-The compiler reads stdin and emits a 132-byte fixed-address ELF to stdout.
-Select --target x86_64-linux (default), aarch64-linux or riscv64-linux.
-The ARM64 and RV64I profiles are cross targets. The ELF performs the
-Linux exit syscall directly. The compiler does not yet implement a general
-function ABI, static linker or self-compilation.
+## Current C subset
+
+- Define functions before use. Each takes `void` or up to four named parameters.
+  Use `int`, `unsigned` or `unsigned int` for results, parameters and locals.
+  Executables require `int main(void)`. Recursion is unsupported.
+- Each body has zero or more initialized local declarations and one return.
+  Expressions allow identifiers, calls, parentheses and binary +, - and *
+  with C precedence. Decimal literals and constant subexpressions must be
+  in 0–255 with no leading zeroes except zero itself. Runtime operations
+  use the low 32 bits. Avoid signed overflow. No general type checking,
+  comments, preprocessor, pointers, control flow or aggregate types yet.
+- Maximum 4096 input bytes, 64 functions, 32 parameters and locals combined
+  per function, 32 nested calls/parentheses, 64 live four-byte slots per
+  frame, 512 external call sites and 128 KiB of output.
+- `-c` alone emits an AMD64 ELF relocatable object. Declare external callees
+  with named prototypes. Each name may be declared or defined only once.
+  External calls use R_X86_64_PLT32. Internal calls are bound directly.
+  The external linker is used only for the interoperability tests.
+
+## Build and test
 
 On Linux x86-64, prepare the pinned Puppy sources and run the offline test.
 
@@ -28,7 +43,7 @@ Puppy Core D from the root of this repository, choose a fresh directory.
 set -eu
 d=$(mktemp -d)
 "$CORE_D" -o "$d/nironcc" src/nironcc.c
-printf 'int main(void) { return 19 + 23; }' | "$d/nironcc" > "$d/app"
+"$d/nironcc" < tests/probe.c > "$d/app"
 chmod +x "$d/app"
 rc=0
 "$d/app" || rc=$?
@@ -36,21 +51,27 @@ test "$rc" = 42
 ```
 
 Compiler status codes are 0 for success, 1 for I/O error, 2 for invalid
-or unsupported input, 3 for input exceeding 4096 bytes. Only publish the
-output after success. The next steps are a typed frontend and AMD64 ABI tests.
+or unsupported input, 3 for resource limits. Only publish the
+output after success.
 
 
 ## Platform and empty-root tests
 
 With qemu-aarch64 and qemu-riscv64 installed for verification, set
 NIRON_CROSS_TESTS=1 when running sh bootstrap/check.sh. The test compiles
-and executes all 256 exit values per target. To build NironCC through
-Puppy Lite and run a generated native program without TinyCC or glibc:
+and executes all 256 exit values and six function programs per target.
+Set NIRON_ABI_TESTS=1 to check AMD64 integer calls in both directions
+with GCC and Clang. These tests use host tools outside the bootstrap.
+Stack arguments, variadic calls, floating point, a static linker and
+self-compilation remain open.
+
+To build twice through Puppy Lite and run the native function probe:
 
 ```sh
-unshare -Urn python3 bootstrap/puppy/tests/lite.py --nironcc src/nironcc.c
+unshare -Urn python3 tests/isolated.py
 ```
 
-The Python harness prepares the inputs and starts the seed and Lite.
-The compiler and program execute inside the fresh root. See the
-[trust boundary](bootstrap/puppy/docs/LITE.md).
+The Python fixture prepares the inputs, starts G0 and Lite, then redirects
+the probe into the freshly built NironCC and launches its output. Each
+program runs inside the root with an empty environment. The fixture and
+Lite image remain part of the [trust boundary](bootstrap/puppy/docs/LITE.md).

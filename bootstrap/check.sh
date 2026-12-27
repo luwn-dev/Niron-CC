@@ -16,6 +16,10 @@ rc=0
 echo 'Puppy Core D compiled the NironCC bootstrap probe (exit 42)'
 "$tmp/core/core-d" -o "$tmp/nironcc" src/nironcc.c
 python3 tests/first.py "$tmp/nironcc"
+python3 tests/functions.py "$tmp/nironcc"
+if [ "${NIRON_ABI_TESTS:-0}" = 1 ]; then
+    python3 tests/abi.py "$tmp/nironcc" gcc clang
+fi
 if [ "${NIRON_CROSS_TESTS:-0}" = 1 ]; then
     python3 tests/targets.py "$tmp/nironcc"
 fi
