@@ -6,6 +6,19 @@ import tempfile
 
 niron = """
 int host(int a,int b,int c,int d);
+int mutate(int n, int *a, unsigned mask, unsigned *out);
+int dispatch(int n, int *a, unsigned mask, unsigned *out) {
+    int saved = a[1];
+    int result = mutate(n, a + 1, mask, out);
+    a[0] = result + saved;
+    return a[1];
+}
+int local_address(int n) {
+    int a[3] = {19, 23, 0};
+    unsigned m = 0;
+    mutate(n, a, 17, &m);
+    return a[0] + a[1] + m;
+}
 int combine(int a,int b,int c,int d){return a-b*2+c*3-d*4;}
 unsigned wrap(unsigned x,unsigned y){return x*y+17;}
 int invoke(int a,int b,int c,int d) {
@@ -17,6 +30,13 @@ host = """
 int combine(int,int,int,int);
 unsigned wrap(unsigned,unsigned);
 int invoke(int,int,int,int);
+int dispatch(int,int *,unsigned,unsigned *);
+int local_address(int);
+int mutate(int n,int *a,unsigned mask,unsigned *out) {
+    *out = mask + 1;
+    a[0] += n;
+    return a[1];
+}
 static int calls;
 int host(int a,int b,int c,int d) {
     calls++;
@@ -31,6 +51,11 @@ int main(void) {
     calls=0;
     int result=invoke(a,b,c,d);
     if (result!=expected || calls!=3) return 3;
+    int data[] = {99, -37, 63};
+    unsigned word = 0;
+    if (dispatch(12, data, 0xfffffff0u, &word) != -25) return 4;
+    if (data[0] != 26 || data[1] != -25 || data[2] != 63) return 5;
+    if (word != 0xfffffff1u || local_address(12) != 72) return 6;
     return 0;
 }
 """
